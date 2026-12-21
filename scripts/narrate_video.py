@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Generate timestamp-aligned Kokoro TTS narration and mix it with a walkthrough video via FFmpeg.
+Generate relaxed, timestamp-aligned Kokoro TTS narration and mix it with a walkthrough video via FFmpeg.
 """
 import argparse
 import json
@@ -41,7 +41,7 @@ def has_audio_stream(path: Path) -> bool:
     return bool(out.strip())
 
 
-def trim_silence(samples: np.ndarray, threshold: float = 0.008, pad_sec: float = 0.04) -> np.ndarray:
+def trim_silence(samples: np.ndarray, threshold: float = 0.008, pad_sec: float = 0.05) -> np.ndarray:
     if samples.size == 0:
         return samples
     active = np.where(np.abs(samples) > threshold)[0]
@@ -105,10 +105,11 @@ def main() -> None:
     parser.add_argument("--output-mp4", required=True)
     parser.add_argument("--output-srt", required=True)
     parser.add_argument("--voice", default="af_heart")
-    parser.add_argument("--speed", type=float, default=1.0)
+    parser.add_argument("--speed", type=float, default=0.85)
+    parser.add_argument("--bitrate", default="128k")
     parser.add_argument("--lang-code", default="a")
-    parser.add_argument("--max-fit-tempo", type=float, default=1.18)
-    parser.add_argument("--bg-volume", type=float, default=0.15)
+    parser.add_argument("--max-fit-tempo", type=float, default=1.0)
+    parser.add_argument("--bg-volume", type=float, default=0.12)
     args = parser.parse_args()
 
     video_path = Path(args.video)
@@ -122,28 +123,29 @@ def main() -> None:
     video_has_audio = has_audio_stream(video_path)
     segments = json.loads(script_path.read_text(encoding="utf-8"))
     print(f"[Video] {video_path.name}: duration={video_dur:.2f}s, has_audio={video_has_audio}")
-    print(f"[Kokoro] Loading KPipeline(lang_code={args.lang_code!r}, voice={args.voice!r}, speed={args.speed})")
+    print(f"[Kokoro] Loading KPipeline(lang_code={args.lang_code!r}, voice={args.voice!r}, speed={args.speed}, bitrate={args.bitrate})")
 
     from kokoro import KPipeline
     pipeline = KPipeline(lang_code=args.lang_code, repo_id="hexgrad/Kokoro-82M")
 
-    # Pass 1: Synthesize all segments
+    # Pass 1: Synthesize all segments at relaxed natural speed (e.g. 0.85)
     raw_clips: list[np.ndarray] = []
     for idx, seg in enumerate(segments):
-        text = seg["text"].strip()
+        caption_text = seg["text"].strip()
+        spoken_text = seg.get("tts_text", caption_text).strip()
         chunks = []
-        for _, _, audio in pipeline(text, voice=args.voice, speed=args.speed):
+        for _, _, audio in pipeline(spoken_text, voice=args.voice, speed=args.speed):
             arr = audio.detach().cpu().numpy() if hasattr(audio, "detach") else np.asarray(audio, dtype=np.float32)
             chunks.append(arr.astype(np.float32))
         clip = np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.float32)
         clip = trim_silence(clip)
         raw_clips.append(clip)
-        print(f"  [{idx+1}] target {seg['start']:5.2f}-{seg['end']:5.2f}s | raw={clip.size/SAMPLE_RATE:5.2f}s | {text}")
+        print(f"  [{idx+1}] target {seg['start']:5.2f}-{seg['end']:5.2f}s | raw={clip.size/SAMPLE_RATE:5.2f}s | {caption_text}")
 
-    # Pass 2: Place segments without overlap, gently time-fitting only when needed
+    # Pass 2: Place segments sequentially without overlap or rushed speedup
     placements: list[tuple[float, float, np.ndarray, str]] = []
     prev_end = 0.0
-    min_gap = 0.14
+    min_gap = 0.25
     for idx, seg in enumerate(segments):
         target_start = float(seg["start"])
         target_end = float(seg["end"])
@@ -153,10 +155,9 @@ def main() -> None:
         clip = raw_clips[idx]
         raw_dur = clip.size / SAMPLE_RATE
         applied_tempo = 1.0
-        if raw_dur > available and available > 0.5:
+        if args.max_fit_tempo > 1.0 and raw_dur > available and available > 0.5:
             needed = raw_dur / available
-            cap = args.max_fit_tempo if idx + 1 < len(segments) else 1.25
-            applied_tempo = min(needed, cap)
+            applied_tempo = min(needed, args.max_fit_tempo)
             clip = time_stretch_ffmpeg(clip, applied_tempo)
         final_dur = clip.size / SAMPLE_RATE
         actual_end = slot_start + final_dur
@@ -164,7 +165,7 @@ def main() -> None:
         placements.append((slot_start, actual_end, clip, seg["text"].strip()))
         print(f"  [Place {idx+1}] {slot_start:5.2f}s -> {actual_end:5.2f}s (dur={final_dur:4.2f}s, tempo={applied_tempo:.2f}x)")
 
-    total_dur = max(video_dur, prev_end + 0.35)
+    total_dur = max(video_dur, prev_end + 0.5)
     master = np.zeros(int(math.ceil(total_dur * SAMPLE_RATE)), dtype=np.float32)
     srt_lines: list[str] = []
     for idx, (s, e, clip, text) in enumerate(placements, start=1):
@@ -180,9 +181,9 @@ def main() -> None:
         narration_wav = Path(td) / "narration.wav"
         sf.write(str(narration_wav), master, SAMPLE_RATE, subtype="PCM_16")
 
-        pad_sec = max(0.0, prev_end + 0.35 - video_dur)
+        pad_sec = max(0.0, total_dur - video_dur)
         if pad_sec > 0.05:
-            print(f"[Video] Cloning final frame by {pad_sec:.2f}s so narration finishes cleanly.")
+            print(f"[Video] Holding final frame by {pad_sec:.2f}s so narration finishes cleanly.")
             vf = f"tpad=stop_mode=clone:stop_duration={pad_sec:.3f},format=yuv420p"
         else:
             vf = "format=yuv420p"
@@ -211,13 +212,13 @@ def main() -> None:
         cmd += [
             "-vf", vf,
             "-c:v", "libx264", "-preset", "medium", "-crf", "20",
-            "-c:a", "aac", "-b:a", "160k", "-ar", "44100", "-ac", "2",
+            "-c:a", "aac", "-b:a", args.bitrate, "-ar", "44100", "-ac", "2",
             "-t", f"{total_dur:.3f}",
             "-movflags", "+faststart",
             str(out_mp4),
             "-loglevel", "warning",
         ]
-        print("[FFmpeg] Mixing narration with video...")
+        print(f"[FFmpeg] Mixing narration with video (audio bitrate={args.bitrate})...")
         subprocess.run(cmd, check=True)
 
     final_dur = probe_duration(out_mp4)
