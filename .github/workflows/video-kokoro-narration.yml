@@ -1,0 +1,125 @@
+name: Add Kokoro TTS Narration to Walkthrough Video
+
+on:
+  workflow_dispatch:
+    inputs:
+      video_url:
+        description: "Direct URL to the source walkthrough video"
+        required: false
+        default: "https://github.com/English-Hub1/Book-example/releases/download/doc/Screen.recording.2026-12-21.12.26.29.PM.webm"
+      voice:
+        description: "Kokoro TTS voice ID"
+        required: false
+        default: "af_heart"
+      speed:
+        description: "Base Kokoro speaking speed"
+        required: false
+        default: "1.0"
+      output_name:
+        description: "Output MP4 filename"
+        required: false
+        default: "SGSS-Video-Player-Walkthrough-Narrated.mp4"
+      release_title:
+        description: "Release title override (optional)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  narrate-and-release:
+    name: Synthesize Kokoro TTS & Mix Walkthrough Video
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Kokoro TTS & FFmpeg
+        run: |
+          python3 -m pip install --upgrade pip
+          pip install --quiet "kokoro==0.9.4" "numpy<2" scipy soundfile
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg espeak-ng >/dev/null
+
+      - name: Download walkthrough video
+        env:
+          VIDEO_URL: ${{ github.event.inputs.video_url }}
+        run: |
+          mkdir -p work dist
+          if [ -z "$VIDEO_URL" ]; then
+            VIDEO_URL="https://github.com/English-Hub1/Book-example/releases/download/doc/Screen.recording.2026-12-21.12.26.29.PM.webm"
+          fi
+          curl -fsSL -o work/input.webm "$VIDEO_URL"
+          ls -lh work/input.webm
+          ffprobe -v error -show_entries format=duration:stream=codec_type,codec_name,width,height -of default=noprint_wrappers=1 work/input.webm
+
+      - name: Generate Kokoro TTS narration & mix with FFmpeg
+        id: render
+        env:
+          VOICE: ${{ github.event.inputs.voice }}
+          SPEED: ${{ github.event.inputs.speed }}
+          OUTPUT_NAME: ${{ github.event.inputs.output_name }}
+        run: |
+          VOICE="${VOICE:-af_heart}"
+          SPEED="${SPEED:-1.0}"
+          OUTPUT_NAME="${OUTPUT_NAME:-SGSS-Video-Player-Walkthrough-Narrated.mp4}"
+          STEM="${OUTPUT_NAME%.mp4}"
+          SRT_NAME="${STEM}.srt"
+          python3 scripts/narrate_video.py \
+            --video work/input.webm \
+            --script scripts/narration_script.json \
+            --output-mp4 "dist/${OUTPUT_NAME}" \
+            --output-srt "dist/${SRT_NAME}" \
+            --voice "$VOICE" \
+            --speed "$SPEED"
+          DUR=$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "dist/${OUTPUT_NAME}" | awk '{printf "%.1f", $1}')
+          SIZE_H=$(du -h "dist/${OUTPUT_NAME}" | awk '{print $1}')
+          echo "file_name=${OUTPUT_NAME}" >> "$GITHUB_OUTPUT"
+          echo "srt_name=${SRT_NAME}" >> "$GITHUB_OUTPUT"
+          echo "duration_sec=${DUR}" >> "$GITHUB_OUTPUT"
+          echo "size_h=${SIZE_H}" >> "$GITHUB_OUTPUT"
+          echo "voice=${VOICE}" >> "$GITHUB_OUTPUT"
+          echo "speed=${SPEED}" >> "$GITHUB_OUTPUT"
+          ls -lh dist/
+
+      - name: Publish Narrated Video GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VIDEO_URL: ${{ github.event.inputs.video_url }}
+          CUSTOM_TITLE: ${{ github.event.inputs.release_title }}
+        run: |
+          VIDEO_URL="${VIDEO_URL:-https://github.com/English-Hub1/Book-example/releases/download/doc/Screen.recording.2026-12-21.12.26.29.PM.webm}"
+          DATE_TAG=$(date -u +"%Y.%-m.%-d")
+          TAG="walkthrough-narrated-${DATE_TAG}"
+          COUNTER=1
+          FINAL_TAG="$TAG"
+          while gh release view "$FINAL_TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; do
+            FINAL_TAG="${TAG}.${COUNTER}"
+            COUNTER=$((COUNTER+1))
+          done
+          TITLE="${CUSTOM_TITLE}"
+          if [ -z "$TITLE" ]; then
+            TITLE="SGSS Video Player Walkthrough (Narrated) — ${DATE_TAG}"
+          fi
+          printf '%s\n' \
+            "Narrated walkthrough video for **SGSS Video Player**, mixed with timestamped **Kokoro TTS** (\`${{ steps.render.outputs.voice }}\`, base speed \`${{ steps.render.outputs.speed }}\`) and **FFmpeg** (\`libx264\` + \`aac\`)." \
+            "" \
+            "- **Source Video:** ${VIDEO_URL}" \
+            "- **Output File:** \`${{ steps.render.outputs.file_name }}\`" \
+            "- **Subtitles:** \`${{ steps.render.outputs.srt_name }}\` (synced to the actual Kokoro TTS narration timestamps)" \
+            "- **Duration:** ${{ steps.render.outputs.duration_sec }}s" \
+            "- **File Size:** ${{ steps.render.outputs.size_h }}" > release_notes.md
+          gh release create "$FINAL_TAG" \
+            "dist/${{ steps.render.outputs.file_name }}" \
+            "dist/${{ steps.render.outputs.srt_name }}" \
+            --title "$TITLE" \
+            --notes-file release_notes.md \
+            --repo "${{ github.repository }}"
