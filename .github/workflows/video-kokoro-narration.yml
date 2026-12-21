@@ -45,7 +45,8 @@ jobs:
       - name: Install Kokoro TTS & FFmpeg
         run: |
           python3 -m pip install --upgrade pip
-          pip install --quiet "kokoro==0.9.4" "numpy<2" scipy soundfile
+          pip install --quiet --index-url https://download.pytorch.org/whl/cpu "torch==2.5.1"
+          pip install --quiet "kokoro==0.9.4" "torch==2.5.1" "numpy<2" scipy soundfile
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg espeak-ng >/dev/null
 
