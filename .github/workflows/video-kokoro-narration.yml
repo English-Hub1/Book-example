@@ -14,7 +14,7 @@ on:
       speed:
         description: "Base Kokoro speaking speed"
         required: false
-        default: "1.0"
+        default: "0.85"
       output_name:
         description: "Output MP4 filename"
         required: false
@@ -70,7 +70,7 @@ jobs:
           OUTPUT_NAME: ${{ github.event.inputs.output_name }}
         run: |
           VOICE="${VOICE:-af_heart}"
-          SPEED="${SPEED:-1.0}"
+          SPEED="${SPEED:-0.85}"
           OUTPUT_NAME="${OUTPUT_NAME:-SGSS-Video-Player-Walkthrough-Narrated.mp4}"
           STEM="${OUTPUT_NAME%.mp4}"
           SRT_NAME="${STEM}.srt"
@@ -80,7 +80,9 @@ jobs:
             --output-mp4 "dist/${OUTPUT_NAME}" \
             --output-srt "dist/${SRT_NAME}" \
             --voice "$VOICE" \
-            --speed "$SPEED"
+            --speed "$SPEED" \
+            --bitrate "128k" \
+            --max-fit-tempo 1.0
           DUR=$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "dist/${OUTPUT_NAME}" | awk '{printf "%.1f", $1}')
           SIZE_H=$(du -h "dist/${OUTPUT_NAME}" | awk '{print $1}')
           echo "file_name=${OUTPUT_NAME}" >> "$GITHUB_OUTPUT"
