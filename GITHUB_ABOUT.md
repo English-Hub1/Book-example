@@ -4,7 +4,7 @@ Copy and paste these directly into your GitHub repository's **About** panel (cli
 
 ## Description (within GitHub's 350-char limit)
 
-The Life of IShowSpeed by Walusimbi Leon — an independent biography of young content creator Darren Watkins Jr. (IShowSpeed), from Bond Hill to global stadiums. This book will boost your confidence and change your view on how you see success. You can listen to the full audiobook for this book on my YouTube channel; http://www.youtube.com/@sgss-1.
+The Life of IShowSpeed by Walusimbi Leon — an independent biography of young content creator Darren Watkins Jr. (IShowSpeed), from Bond Hill to global stadiums. This book will boost your confidence. You can listen to the full audiobook for this book on my YouTube channel; https://www.youtube.com/@sgss-1/videos.
 
 ## Website
 
