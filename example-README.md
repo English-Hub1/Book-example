@@ -127,7 +127,7 @@ I welcome messages about collaborations, reader feedback, partnerships, open-sou
 | **LinkedIn** | [https://linkedin.com/in/walusimbileon](https://linkedin.com/in/walusimbileon) |
 | **SGSS on LinkedIn** | [https://www.linkedin.com/company/sgss-org](https://www.linkedin.com/company/sgss-org) |
 | **Donate & Support** | [https://donate-to-sgss.pages.dev](https://donate-to-sgss.pages.dev) |
-| **Direct Email** | [walusimbileon1@gmail.com](mailto:walusimbileon2@gmail.com) |
+| **Direct Email** | [walusimbileon2@gmail.com](mailto:walusimbileon2@gmail.com) |
 
 ---
 
