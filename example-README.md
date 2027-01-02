@@ -122,14 +122,12 @@ I welcome messages about collaborations, reader feedback, partnerships, open-sou
 |:---|:---|
 | **YouTube (Subscribe!)** | [https://www.youtube.com/@sgss-1](https://www.youtube.com/@sgss-1) |
 | **Discord Community** | [https://discord.gg/sRdgEJmDwp](https://discord.gg/sRdgEJmDwp) |
-| **YouBooks Reading Site** | [https://youbooks.walusimbileon1.workers.dev/](https://youbooks.walusimbileon1.workers.dev/) |
 | **Amazon Author Page** | [https://www.amazon.com/author/walusimbileon](https://www.amazon.com/author/walusimbileon) |
 | **GitHub** | [https://github.com/Walusimbi-Leon](https://github.com/Walusimbi-Leon) |
 | **LinkedIn** | [https://linkedin.com/in/walusimbileon](https://linkedin.com/in/walusimbileon) |
 | **SGSS on LinkedIn** | [https://www.linkedin.com/company/sgss-org](https://www.linkedin.com/company/sgss-org) |
-| **Portfolio** | [https://walusimbi-leon-portifolio.pages.dev](https://walusimbi-leon-portifolio.pages.dev) |
 | **Donate & Support** | [https://donate-to-sgss.pages.dev](https://donate-to-sgss.pages.dev) |
-| **Direct Email** | [walusimbileon1@gmail.com](mailto:walusimbileon1@gmail.com) |
+| **Direct Email** | [walusimbileon1@gmail.com](mailto:walusimbileon2@gmail.com) |
 
 ---
 
